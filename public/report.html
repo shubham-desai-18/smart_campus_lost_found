@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report Item · Smart Campus Lost &amp; Found</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+
+<main class="container container-narrow">
+    <div class="page-header">
+        <div>
+            <h1>Report a Lost or Found Item</h1>
+            <p>Provide clear details so our smart matcher can notify potential owners right away.</p>
+        </div>
+        <a href="items.html" class="btn btn-outline">← Back to Browse</a>
+    </div>
+
+    <div class="card">
+        <div id="formAlert" class="alert" role="alert"></div>
+
+        <form id="reportForm">
+            <div class="form-group">
+                <label>What are you reporting?</label>
+                <div class="type-toggle">
+                    <label class="type-option">
+                        <input type="radio" name="item_type" value="LOST" checked>
+                        <span class="lost">🔍 I Lost an Item</span>
+                    </label>
+                    <label class="type-option">
+                        <input type="radio" name="item_type" value="FOUND">
+                        <span class="found">📦 I Found an Item</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="title">Item Title *</label>
+                <input type="text" id="title" maxlength="150" placeholder="e.g. Black Sony Headphones, Blue Water Bottle, Student ID Card" required>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="category_id">Category *</label>
+                    <select id="category_id" required>
+                        <option value="">Select a category...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="location_id">Campus Location *</label>
+                    <select id="location_id" required>
+                        <option value="">Select a location...</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="event_date">Date Lost / Found *</label>
+                <input type="date" id="event_date" required>
+            </div>
+
+            <div class="form-group">
+                <label for="description">Description</label>
+                <textarea id="description" placeholder="Include color, brand, stickers, distinctive marks, or where exactly it was seen..."></textarea>
+                <div class="form-hint">Tip: Avoid revealing secret proof details (like a phone lock-screen photo) if posting a found item — save those to verify claims!</div>
+            </div>
+
+            <div class="form-group">
+                <label>Photo (Optional)</label>
+                <div class="dropzone" id="dropzone">
+                    <div id="dropzoneText">
+                        <div style="font-size:26px;margin-bottom:4px;">📷</div>
+                        <strong>Click to upload an image</strong> or drag &amp; drop here
+                        <div class="form-hint">JPG, PNG, WebP, or GIF · Max 2 MB</div>
+                    </div>
+                    <img id="previewImg" class="dropzone-preview" style="display:none;" alt="Preview">
+                    <div id="removeImgWrap" style="display:none;margin-top:8px;">
+                        <button type="button" id="removeImgBtn" class="btn btn-outline btn-sm">Remove Photo</button>
+                    </div>
+                </div>
+                <input type="file" id="imageFile" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
+            </div>
+
+            <div class="form-group">
+                <label for="image_url">Or paste an Image URL (Optional)</label>
+                <input type="url" id="image_url" placeholder="https://example.com/item.jpg">
+            </div>
+
+            <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+                <a href="dashboard.html" class="btn btn-outline">Cancel</a>
+                <button type="submit" id="submitBtn" class="btn btn-primary">Submit Report</button>
+            </div>
+        </form>
+    </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+(async () => {
+    const user = await requireSession();
+    if (!user) return;
+    await renderNavbar(user, 'report');
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('type') === 'FOUND') {
+        document.querySelector('input[name="item_type"][value="FOUND"]').checked = true;
+    }
+
+    // Default date to today
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('event_date').value = today;
+    document.getElementById('event_date').max = today;
+
+    const categorySel = document.getElementById('category_id');
+    const locationSel = document.getElementById('location_id');
+    const [catData, locData] = await Promise.all([
+        apiFetch('/api/meta/categories'),
+        apiFetch('/api/meta/locations')
+    ]);
+    catData.categories.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.category_id;
+        opt.textContent = c.category_name;
+        categorySel.appendChild(opt);
+    });
+    locData.locations.forEach((l) => {
+        const opt = document.createElement('option');
+        opt.value = l.location_id;
+        opt.textContent = l.location_name;
+        locationSel.appendChild(opt);
+    });
+
+    // Image Upload handling
+    let imageDataUrl = null;
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('imageFile');
+    const previewImg = document.getElementById('previewImg');
+    const dropzoneText = document.getElementById('dropzoneText');
+    const removeImgWrap = document.getElementById('removeImgWrap');
+    const alertEl = document.getElementById('formAlert');
+
+    function handleFile(file) {
+        if (!file) return;
+        if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+            showAlert(alertEl, 'Please upload a JPG, PNG, WebP, or GIF image.', 'error');
+            return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+            showAlert(alertEl, 'Image must be smaller than 2 MB.', 'error');
+            return;
+        }
+        hideAlert(alertEl);
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            imageDataUrl = e.target.result;
+            previewImg.src = imageDataUrl;
+            previewImg.style.display = 'inline-block';
+            dropzoneText.style.display = 'none';
+            removeImgWrap.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    dropzone.addEventListener('click', (e) => {
+        if (e.target.id === 'removeImgBtn') return;
+        fileInput.click();
+    });
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+    dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        handleFile(e.dataTransfer.files[0]);
+    });
+    document.getElementById('removeImgBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        imageDataUrl = null;
+        fileInput.value = '';
+        previewImg.style.display = 'none';
+        dropzoneText.style.display = 'block';
+        removeImgWrap.style.display = 'none';
+    });
+
+    // Submit form
+    document.getElementById('reportForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideAlert(alertEl);
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.textContent = 'Submitting...';
+
+        const payload = {
+            item_type: document.querySelector('input[name="item_type"]:checked').value,
+            title: document.getElementById('title').value.trim(),
+            category_id: Number(categorySel.value),
+            location_id: Number(locationSel.value),
+            event_date: document.getElementById('event_date').value,
+            description: document.getElementById('description').value.trim(),
+            image_data: imageDataUrl,
+            image_url: imageDataUrl ? '' : document.getElementById('image_url').value.trim()
+        };
+
+        try {
+            const res = await apiFetch('/api/items', {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            });
+            showAlert(alertEl, res.message, res.match_count > 0 ? 'warning' : 'success');
+            setTimeout(() => {
+                window.location.href = `item.html?id=${res.item_id}`;
+            }, res.match_count > 0 ? 1500 : 800);
+        } catch (err) {
+            showAlert(alertEl, err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Submit Report';
+        }
+    });
+})();
+</script>
+</body>
+</html>

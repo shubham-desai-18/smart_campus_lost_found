@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login · Smart Campus Lost &amp; Found</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="auth-page">
+    <aside class="auth-hero">
+        <div class="auth-brand">
+            <span class="brand-icon">🧭</span>
+            <span>Smart Campus Lost &amp; Found</span>
+        </div>
+
+        <div style="position:relative;z-index:1;">
+            <h2>Reuniting students with what matters most.</h2>
+            <p>Report misplaced belongings, browse found items across campus buildings, and claim your items safely with automatic smart matching.</p>
+            <div class="auth-features">
+                <div class="auth-feature">
+                    <span>⚡</span>
+                    <div><strong>Smart Match Alerts</strong> — Instant notifications when a matching lost or found report is posted at the same location.</div>
+                </div>
+                <div class="auth-feature">
+                    <span>🛡️</span>
+                    <div><strong>Verified Claims</strong> — Submit proof of ownership and track approval status right from your dashboard.</div>
+                </div>
+                <div class="auth-feature">
+                    <span>📍</span>
+                    <div><strong>Campus-Wide Search</strong> — Filter reports by building, category, status, and keyword in seconds.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="auth-hero-foot">Smart Campus Portal · Secure Student &amp; Admin Access</div>
+    </aside>
+
+    <main class="auth-panel">
+        <div class="auth-card">
+            <h1>Welcome Back</h1>
+            <p class="auth-subtitle">Sign in with your campus account to continue.</p>
+
+            <div id="message" class="alert" role="alert"></div>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="email">College Email</label>
+                    <input type="email" id="email" placeholder="you@kletech.ac.in" required autocomplete="email">
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password">
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;">Sign In</button>
+            </form>
+
+            <p class="auth-switch">
+                New to the portal? <a href="register.html"><strong>Create an account</strong></a>
+            </p>
+        </div>
+    </main>
+</div>
+<script src="js/auth.js"></script>
+</body>
+</html>

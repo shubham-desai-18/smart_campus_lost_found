@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Item Details · Smart Campus Lost &amp; Found</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+
+<main class="container">
+    <div style="margin-bottom:16px;">
+        <a href="items.html" class="btn btn-outline btn-sm">← Back to Browse</a>
+    </div>
+
+    <div id="pageAlert" class="alert" role="alert"></div>
+
+    <div id="detailRoot">
+        <div class="card empty-state"><p>Loading item details...</p></div>
+    </div>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+(async () => {
+    const user = await requireSession();
+    if (!user) return;
+    await renderNavbar(user, 'items');
+
+    const root = document.getElementById('detailRoot');
+    const pageAlert = document.getElementById('pageAlert');
+    const itemId = new URLSearchParams(window.location.search).get('id');
+
+    if (!itemId) {
+        root.innerHTML = `<div class="card empty-state"><p>Missing item ID.</p><a href="items.html" class="btn btn-primary btn-sm">Browse Items</a></div>`;
+        return;
+    }
+
+    async function loadDetail() {
+        try {
+            const data = await apiFetch(`/api/items/${itemId}`);
+            const { item, matches, claims, userClaim } = data;
+            const isOwner = user.user_id === item.user_id;
+            const isAdmin = user.role === 'ADMIN';
+            const canManage = isOwner || isAdmin;
+            const isActive = !['RETURNED', 'CLOSED'].includes(item.status);
+
+            document.title = `${item.title} · Smart Campus Lost & Found`;
+
+            const imgHtml = item.image_url
+                ? `<img class="detail-image" src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}">`
+                : `<div class="detail-placeholder">${categoryIcon(item.category_name)}</div>`;
+
+            const typeClass = item.item_type === 'LOST' ? 'badge-lost' : 'badge-found';
+            const statusClass = `badge-${item.status.toLowerCase()}`;
+
+            // Side panel: Claim form for non-owners, or status note
+            let claimSection = '';
+            if (!isOwner) {
+                if (userClaim) {
+                    const cClass = `badge-${userClaim.status.toLowerCase()}`;
+                    claimSection = `
+                        <div class="card">
+                            <div class="card-header"><h3>Your Claim Status</h3><span class="badge ${cClass}">${escapeHtml(statusLabel(userClaim.status))}</span></div>
+                            <div class="claim-proof">${escapeHtml(userClaim.proof_description)}</div>
+                            <p style="font-size:13px;color:var(--slate-500);margin:0;">Submitted ${timeAgo(userClaim.created_at)}</p>
+                            <a href="claims.html" class="btn btn-outline btn-sm" style="margin-top:12px;">Track in My Claims</a>
+                        </div>
+                    `;
+                } else if (isActive) {
+                    const verb = item.item_type === 'FOUND' ? 'Claim This Item' : 'I Found This Item';
+                    const promptHint = item.item_type === 'FOUND'
+                        ? 'Describe unique marks, contents, serial number, or proof that this item belongs to you.'
+                        : 'Explain where you found it and any details to help the owner confirm it is theirs.';
+                    claimSection = `
+                        <div class="card">
+                            <div class="card-header"><h3>${verb}</h3></div>
+                            <div id="claimAlert" class="alert"></div>
+                            <form id="claimForm">
+                                <div class="form-group">
+                                    <label for="proofInput">Proof / Identifying Details *</label>
+                                    <textarea id="proofInput" placeholder="${promptHint}" minlength="10" required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-teal btn-block" id="claimSubmitBtn">Submit Claim</button>
+                            </form>
+                        </div>
+                    `;
+                } else {
+                    claimSection = `
+                        <div class="card">
+                            <div class="card-header"><h3>Item Closed</h3></div>
+                            <p style="margin:0;color:var(--slate-600);font-size:14px;">This report is marked as <strong>${escapeHtml(statusLabel(item.status))}</strong> and is no longer accepting claims.</p>
+                        </div>
+                    `;
+                }
+            }
+
+            // Owner / Admin controls
+            let ownerControls = '';
+            if (canManage) {
+                ownerControls = `
+                    <div class="card">
+                        <div class="card-header"><h3>Manage Report</h3></div>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                            ${item.status !== 'RETURNED' ? `<button class="btn btn-success btn-sm" data-status="RETURNED">Mark Returned</button>` : ''}
+                            ${item.status !== 'CLOSED' ? `<button class="btn btn-outline btn-sm" data-status="CLOSED">Close Report</button>` : ''}
+                            ${item.status !== 'OPEN' ? `<button class="btn btn-outline btn-sm" data-status="OPEN">Reopen</button>` : ''}
+                            <button class="btn btn-danger btn-sm" id="deleteBtn">Delete Report</button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Claims list for owner / admin
+            let claimsListHtml = '';
+            if (canManage) {
+                claimsListHtml = `
+                    <div class="card" style="margin-top:20px;">
+                        <div class="card-header">
+                            <h3>Submitted Claims (${claims.length})</h3>
+                        </div>
+                        ${claims.length === 0
+                            ? `<p style="color:var(--slate-500);font-size:14px;margin:0;">No claims submitted for this item yet.</p>`
+                            : claims.map((cl) => `
+                                <div class="claim-card">
+                                    <div class="claim-top">
+                                        <div>
+                                            <strong>${escapeHtml(cl.claimant_name)}</strong>
+                                            <div style="font-size:12px;color:var(--slate-500);">${escapeHtml(cl.claimant_email)} · ${timeAgo(cl.created_at)}</div>
+                                        </div>
+                                        <span class="badge badge-${cl.status.toLowerCase()}">${escapeHtml(statusLabel(cl.status))}</span>
+                                    </div>
+                                    <div class="claim-proof">${escapeHtml(cl.proof_description)}</div>
+                                    ${cl.status === 'PENDING' ? `
+                                        <div class="claim-actions">
+                                            <button class="btn btn-success btn-sm" data-review="${cl.claim_id}" data-decision="APPROVED">Approve &amp; Mark Returned</button>
+                                            <button class="btn btn-danger btn-sm" data-review="${cl.claim_id}" data-decision="REJECTED">Reject</button>
+                                        </div>
+                                    ` : `<div style="font-size:12px;color:var(--slate-500);">Reviewed ${cl.reviewer_name ? `by ${escapeHtml(cl.reviewer_name)}` : ''} ${formatDate(cl.reviewed_at)}</div>`}
+                                </div>
+                            `).join('')
+                        }
+                    </div>
+                `;
+            }
+
+            // Matches card
+            const matchesHtml = `
+                <div class="card">
+                    <div class="card-header"><h3>Potential Matches</h3></div>
+                    ${matches.length === 0
+                        ? `<p style="color:var(--slate-500);font-size:14px;margin:0;">No opposite-type matches found in this category yet.</p>`
+                        : `<div class="compact-list">${matches.map((m) => `
+                            <a class="compact-row" href="item.html?id=${m.item_id}">
+                                <div class="compact-thumb">${m.image_url ? `<img src="${escapeHtml(m.image_url)}" alt="">` : categoryIcon(m.category_name)}</div>
+                                <div class="compact-info">
+                                    <div class="compact-title">${escapeHtml(m.title)}</div>
+                                    <div class="compact-sub">${escapeHtml(m.location_name)} · ${formatDate(m.event_date)} ${m.same_location ? '· <strong style="color:var(--purple-600);">Same Location!</strong>' : ''}</div>
+                                </div>
+                                <span class="badge ${m.item_type === 'LOST' ? 'badge-lost' : 'badge-found'}">${escapeHtml(m.item_type)}</span>
+                            </a>
+                        `).join('')}</div>`
+                    }
+                </div>
+            `;
+
+            root.innerHTML = `
+                <div class="detail-grid">
+                    <div>
+                        <div class="card">
+                            ${imgHtml}
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;">
+                                <span class="badge ${typeClass}">${escapeHtml(item.item_type)}</span>
+                                <span class="badge ${statusClass}">${escapeHtml(statusLabel(item.status))}</span>
+                            </div>
+                            <h1 style="margin:10px 0 12px;font-size:26px;color:var(--navy-900);">${escapeHtml(item.title)}</h1>
+                            <p style="margin:0;color:var(--slate-700);white-space:pre-wrap;">${escapeHtml(item.description || 'No additional description provided.')}</p>
+
+                            <div class="detail-facts">
+                                <div class="fact-box">
+                                    <div class="fact-label">Category</div>
+                                    <div class="fact-value">${categoryIcon(item.category_name)} ${escapeHtml(item.category_name)}</div>
+                                </div>
+                                <div class="fact-box">
+                                    <div class="fact-label">Location</div>
+                                    <div class="fact-value">📍 ${escapeHtml(item.location_name)}</div>
+                                </div>
+                                <div class="fact-box">
+                                    <div class="fact-label">Date ${item.item_type === 'LOST' ? 'Lost' : 'Found'}</div>
+                                    <div class="fact-value">📅 ${formatDate(item.event_date)}</div>
+                                </div>
+                                <div class="fact-box">
+                                    <div class="fact-label">Reported By</div>
+                                    <div class="fact-value">👤 ${escapeHtml(item.reporter_name)}${item.reporter_email ? `<div style="font-size:12px;font-weight:500;color:var(--slate-500);">${escapeHtml(item.reporter_email)}</div>` : ''}</div>
+                                </div>
+                            </div>
+                        </div>
+                        ${claimsListHtml}
+                    </div>
+
+                    <div style="display:grid;gap:18px;">
+                        ${claimSection}
+                        ${ownerControls}
+                        ${matchesHtml}
+                    </div>
+                </div>
+            `;
+
+            // Bind claim submit
+            const claimForm = document.getElementById('claimForm');
+            if (claimForm) {
+                claimForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const btn = document.getElementById('claimSubmitBtn');
+                    const claimAlert = document.getElementById('claimAlert');
+                    btn.disabled = true;
+                    btn.textContent = 'Submitting...';
+                    try {
+                        const res = await apiFetch('/api/claims', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                item_id: item.item_id,
+                                proof_description: document.getElementById('proofInput').value.trim()
+                            })
+                        });
+                        showAlert(pageAlert, res.message, 'success');
+                        await loadDetail();
+                        await renderNavbar(user, 'items');
+                    } catch (err) {
+                        showAlert(claimAlert, err.message, 'error');
+                        btn.disabled = false;
+                        btn.textContent = 'Submit Claim';
+                    }
+                });
+            }
+
+            // Bind status update buttons
+            root.querySelectorAll('[data-status]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    try {
+                        const res = await apiFetch(`/api/items/${item.item_id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ status: btn.dataset.status })
+                        });
+                        showAlert(pageAlert, res.message, 'success');
+                        await loadDetail();
+                    } catch (err) {
+                        showAlert(pageAlert, err.message, 'error');
+                    }
+                });
+            });
+
+            // Bind delete
+            const deleteBtn = document.getElementById('deleteBtn');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', async () => {
+                    if (!confirm('Delete this report permanently? Any associated claims will also be removed.')) return;
+                    try {
+                        await apiFetch(`/api/items/${item.item_id}`, { method: 'DELETE' });
+                        window.location.href = 'items.html';
+                    } catch (err) {
+                        showAlert(pageAlert, err.message, 'error');
+                    }
+                });
+            }
+
+            // Bind claim review buttons
+            root.querySelectorAll('[data-review]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const decision = btn.dataset.decision;
+                    const label = decision === 'APPROVED' ? 'approve' : 'reject';
+                    if (!confirm(`Are you sure you want to ${label} this claim?`)) return;
+                    try {
+                        const res = await apiFetch(`/api/claims/${btn.dataset.review}/review`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ status: decision })
+                        });
+                        showAlert(pageAlert, res.message, 'success');
+                        await loadDetail();
+                        await renderNavbar(user, 'items');
+                    } catch (err) {
+                        showAlert(pageAlert, err.message, 'error');
+                    }
+                });
+            });
+        } catch (err) {
+            root.innerHTML = `<div class="card empty-state"><p>${escapeHtml(err.message)}</p><a href="items.html" class="btn btn-primary btn-sm">Back to Browse</a></div>`;
+        }
+    }
+
+    await loadDetail();
+})();
+</script>
+</body>
+</html>

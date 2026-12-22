@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claims &amp; Alerts · Smart Campus Lost &amp; Found</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="navbar"></div>
+
+<main class="container">
+    <div class="page-header">
+        <div>
+            <h1>Claims &amp; Notifications</h1>
+            <p>Track your submitted claims, review incoming claims, and stay updated on matches.</p>
+        </div>
+    </div>
+
+    <div id="pageAlert" class="alert" role="alert"></div>
+
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="mine">My Claims <span class="badge badge-student" id="mineCount">0</span></button>
+        <button class="tab-btn" data-tab="incoming" id="incomingTabBtn">Claims to Review <span class="badge badge-pending" id="incomingCount">0</span></button>
+        <button class="tab-btn" data-tab="notifications">Notifications <span class="badge badge-matched" id="notifCount">0</span></button>
+    </div>
+
+    <section id="tab-mine" class="tab-panel"></section>
+    <section id="tab-incoming" class="tab-panel" style="display:none;"></section>
+    <section id="tab-notifications" class="tab-panel" style="display:none;"></section>
+</main>
+
+<script src="js/app.js"></script>
+<script>
+(async () => {
+    const user = await requireSession();
+    if (!user) return;
+    await renderNavbar(user, 'claims');
+
+    if (user.role === 'ADMIN') {
+        document.getElementById('incomingTabBtn').firstChild.textContent = 'All Campus Claims ';
+    }
+
+    const pageAlert = document.getElementById('pageAlert');
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const panels = {
+        mine: document.getElementById('tab-mine'),
+        incoming: document.getElementById('tab-incoming'),
+        notifications: document.getElementById('tab-notifications')
+    };
+
+    function switchTab(name) {
+        tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+        Object.entries(panels).forEach(([k, el]) => {
+            el.style.display = k === name ? 'block' : 'none';
+        });
+    }
+
+    tabBtns.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+    const initialTab = new URLSearchParams(window.location.search).get('tab');
+    if (initialTab && panels[initialTab]) switchTab(initialTab);
+
+    async function loadAll() {
+        const [mineData, incomingData, notifData] = await Promise.all([
+            apiFetch('/api/claims/mine'),
+            apiFetch('/api/claims/incoming'),
+            apiFetch('/api/notifications')
+        ]);
+
+        // My Claims
+        const mine = mineData.claims || [];
+        document.getElementById('mineCount').textContent = mine.length;
+        panels.mine.innerHTML = mine.length === 0
+            ? `<div class="card empty-state"><div class="empty-icon">🧾</div><p>You haven't submitted any claims yet.</p><a href="items.html" class="btn btn-teal btn-sm">Browse Found Items</a></div>`
+            : mine.map((cl) => `
+                <div class="claim-card">
+                    <div class="claim-top">
+                        <div>
+                            <a href="item.html?id=${cl.item_id}" style="font-size:16px;font-weight:700;color:var(--navy-900);">${escapeHtml(cl.item_title)}</a>
+                            <div style="font-size:13px;color:var(--slate-500);margin-top:2px;">
+                                ${escapeHtml(cl.item_type)} · ${escapeHtml(cl.category_name)} · ${escapeHtml(cl.location_name)} · Submitted ${timeAgo(cl.created_at)}
+                            </div>
+                        </div>
+                        <span class="badge badge-${cl.status.toLowerCase()}">${escapeHtml(statusLabel(cl.status))}</span>
+                    </div>
+                    <div class="claim-proof">${escapeHtml(cl.proof_description)}</div>
+                    ${cl.status === 'APPROVED' && cl.owner_email ? `
+                        <div class="alert show alert-success" style="margin:0;">
+                            Approved! Contact <strong>${escapeHtml(cl.owner_name)}</strong> at <a href="mailto:${escapeHtml(cl.owner_email)}">${escapeHtml(cl.owner_email)}</a> to arrange handover.
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
+
+        // Incoming Claims
+        const incoming = incomingData.claims || [];
+        const pendingCount = incoming.filter((c) => c.status === 'PENDING').length;
+        document.getElementById('incomingCount').textContent = pendingCount;
+        panels.incoming.innerHTML = incoming.length === 0
+            ? `<div class="card empty-state"><div class="empty-icon">✅</div><p>No incoming claims to review right now.</p></div>`
+            : incoming.map((cl) => `
+                <div class="claim-card">
+                    <div class="claim-top">
+                        <div>
+                            <a href="item.html?id=${cl.item_id}" style="font-size:16px;font-weight:700;color:var(--navy-900);">${escapeHtml(cl.item_title)}</a>
+                            <div style="font-size:13px;color:var(--slate-500);margin-top:2px;">
+                                Claim by <strong>${escapeHtml(cl.claimant_name)}</strong> (${escapeHtml(cl.claimant_email)}) · ${timeAgo(cl.created_at)}
+                            </div>
+                        </div>
+                        <span class="badge badge-${cl.status.toLowerCase()}">${escapeHtml(statusLabel(cl.status))}</span>
+                    </div>
+                    <div class="claim-proof">${escapeHtml(cl.proof_description)}</div>
+                    ${cl.status === 'PENDING' ? `
+                        <div class="claim-actions">
+                            <button class="btn btn-success btn-sm" data-review="${cl.claim_id}" data-decision="APPROVED">Approve &amp; Mark Returned</button>
+                            <button class="btn btn-danger btn-sm" data-review="${cl.claim_id}" data-decision="REJECTED">Reject</button>
+                        </div>
+                    ` : `<div style="font-size:12px;color:var(--slate-500);">Reviewed ${cl.reviewer_name ? `by ${escapeHtml(cl.reviewer_name)}` : ''} on ${formatDate(cl.reviewed_at)}</div>`}
+                </div>
+            `).join('');
+
+        panels.incoming.querySelectorAll('[data-review]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const decision = btn.dataset.decision;
+                if (!confirm(`Confirm ${decision.toLowerCase()} this claim?`)) return;
+                try {
+                    const res = await apiFetch(`/api/claims/${btn.dataset.review}/review`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: decision })
+                    });
+                    showAlert(pageAlert, res.message, 'success');
+                    await loadAll();
+                    await renderNavbar(user, 'claims');
+                } catch (err) {
+                    showAlert(pageAlert, err.message, 'error');
+                }
+            });
+        });
+
+        // Notifications
+        const notifs = notifData.notifications || [];
+        document.getElementById('notifCount').textContent = notifData.unread_count || 0;
+        panels.notifications.innerHTML = `
+            <div class="card">
+                <div class="card-header">
+                    <h2>All Notifications</h2>
+                    ${notifData.unread_count > 0 ? `<button id="markAllBtn" class="btn btn-outline btn-sm">Mark All Read</button>` : ''}
+                </div>
+                ${notifs.length === 0
+                    ? `<div class="empty-state" style="padding:20px;"><p style="margin:0;">You're all caught up!</p></div>`
+                    : `<div class="notif-list">${notifs.map((n) => `
+                        <div class="notif-item ${n.is_read ? '' : 'unread'}">
+                            <div style="display:flex;gap:10px;align-items:flex-start;">
+                                ${n.is_read ? '' : '<span class="notif-dot"></span>'}
+                                <div>
+                                    <div class="notif-msg">${escapeHtml(n.message)}</div>
+                                    <div class="notif-time">${timeAgo(n.created_at)}</div>
+                                </div>
+                            </div>
+                            ${n.is_read ? '' : `<button class="btn btn-outline btn-sm" data-read="${n.notification_id}">Mark Read</button>`}
+                        </div>
+                    `).join('')}</div>`
+                }
+            </div>
+        `;
+
+        const markAllBtn = document.getElementById('markAllBtn');
+        if (markAllBtn) {
+            markAllBtn.addEventListener('click', async () => {
+                await apiFetch('/api/notifications/read-all', { method: 'PATCH' });
+                await loadAll();
+                await renderNavbar(user, 'claims');
+            });
+        }
+        panels.notifications.querySelectorAll('[data-read]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                await apiFetch(`/api/notifications/${btn.dataset.read}/read`, { method: 'PATCH' });
+                await loadAll();
+                await renderNavbar(user, 'claims');
+            });
+        });
+    }
+
+    await loadAll();
+})();
+</script>
+</body>
+</html>

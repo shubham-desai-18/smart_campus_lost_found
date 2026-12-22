@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register · Smart Campus Lost &amp; Found</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="auth-page">
+    <aside class="auth-hero">
+        <div class="auth-brand">
+            <span class="brand-icon">🧭</span>
+            <span>Smart Campus Lost &amp; Found</span>
+        </div>
+
+        <div style="position:relative;z-index:1;">
+            <h2>Create your campus account in seconds.</h2>
+            <p>Join students and faculty helping keep our library, labs, canteen, and classrooms honest and connected.</p>
+            <div class="auth-features">
+                <div class="auth-feature">
+                    <span>📸</span>
+                    <div><strong>Post With Photos</strong> — Upload an image so owners can recognize their item immediately.</div>
+                </div>
+                <div class="auth-feature">
+                    <span>🔔</span>
+                    <div><strong>Real-Time Alerts</strong> — Get notified on potential matches and claim approvals.</div>
+                </div>
+                <div class="auth-feature">
+                    <span>🤝</span>
+                    <div><strong>Easy Handover</strong> — Contact details stay private until a claim is approved.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="auth-hero-foot">Smart Campus Portal · Secure Student &amp; Admin Access</div>
+    </aside>
+
+    <main class="auth-panel">
+        <div class="auth-card">
+            <h1>Campus Registration</h1>
+            <p class="auth-subtitle">Register as a student to report or claim items.</p>
+
+            <div id="message" class="alert" role="alert"></div>
+
+            <form id="registerForm">
+                <div class="form-group">
+                    <label for="name">Full Name</label>
+                    <input type="text" id="name" placeholder="Your full name" required autocomplete="name">
+                </div>
+
+                <div class="form-group">
+                    <label for="email">College Email</label>
+                    <input type="email" id="email" placeholder="you@kletech.ac.in" required autocomplete="email">
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" placeholder="Minimum 8 characters" minlength="8" required autocomplete="new-password">
+                    <div class="form-hint">Must be at least 8 characters long.</div>
+                </div>
+
+                <button type="submit" class="btn btn-teal btn-block" style="margin-top:6px;">Create Account</button>
+            </form>
+
+            <p class="auth-switch">
+                Already registered? <a href="login.html"><strong>Sign in here</strong></a>
+            </p>
+        </div>
+    </main>
+</div>
+<script src="js/auth.js"></script>
+</body>
+</html>
